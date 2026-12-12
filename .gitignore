@@ -1,0 +1,13 @@
+build/
+cache/
+*.log
+*.exe
+*.dll
+*.huntsman.json
+profiles*.json
+*.ChromaEffects
+*.zip
+.vs/
+*.user
+UserData/
+portable.flag
