@@ -78,6 +78,37 @@ class CompanionTests
             Check(dry.Events.SequenceEqual(new int[] {5,-5,6,-6}), "Unclosed side button released");
         }
     }
+    static void StartupProfiles()
+    {
+        var json=new JavaScriptSerializer();
+        var settings=json.Deserialize<AppSettings>(
+            @"{""Profiles"":[{""Macros"":null},{""Macros"":{""Bindings"":null,""Remaps"":null,""LayerRemaps"":null}}]}");
+        foreach(LocalProfile item in settings.Profiles) {
+            MainForm.ValidateStartupProfile(item);
+            Check(item.Macros.Bindings.Count==0 && item.Macros.Remaps.Count==0 &&
+                item.Macros.LayerRemaps.Count==0 && item.Applications.Count==0, "Normalize legacy startup lists");
+            Check(!item.Macros.AllowBareMacroHotkeys, "Empty list does not opt into bare hotkeys");
+        }
+
+        var profile=new LocalProfile { AutomationEnabled=true };
+        var binding=ExampleBinding();
+        profile.Macros.Bindings.Add(binding);
+        MainForm.ValidateStartupProfile(profile);
+        Check(profile.AutomationEnabled && !profile.Macros.AllowBareMacroHotkeys, "Preserve ordinary hotkeys");
+        binding.Modifiers=MacroModifiers.None;
+        MainForm.ValidateStartupProfile(profile);
+        Check(!profile.AutomationEnabled && profile.Macros.AllowBareMacroHotkeys, "Pause legacy bare hotkeys");
+        profile.AutomationEnabled=true;
+        MainForm.ValidateStartupProfile(profile);
+        Check(profile.AutomationEnabled, "Preserve explicit bare-key choice");
+
+        profile.Macros.Bindings.Add(null);
+        try { MainForm.ValidateStartupProfile(profile); throw new Exception("Accepted missing binding"); }
+        catch(InvalidDataException) { count++; }
+        try { MainForm.ValidateStartupProfile(null); throw new Exception("Accepted missing profile"); }
+        catch(InvalidDataException) { count++; }
+    }
+
     static void Profiles(string root)
     {
         string path=Path.Combine(root,"example.huntsman.json");
@@ -216,6 +247,7 @@ class CompanionTests
         try {
             Layout();
             Assignments();
+            StartupProfiles();
             Profiles(root);
             Lighting(root);
             Console.WriteLine("PASS: "+count+" assertions covering key geometry, assignments, profiles and synthetic lighting.");
