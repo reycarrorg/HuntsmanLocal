@@ -226,7 +226,17 @@ class CompanionTests
         Check(File.ReadAllText(imported.ImportedPath)=="changed","Preserve existing lighting");
         File.WriteAllText(bundle,File.ReadAllText(bundle).Replace(profile.SourceSha256,new string('0',64)));
         Reject(delegate { ProfileTransfer.Import(bundle,root); }, "checksum mismatch");
+        foreach (string separator in new[] { "&#10;", "&#13;&#10;&#9;", "&#127;" }) {
+            string original=xml.Replace("Example","Work"+separator+"Night");
+            File.WriteAllText(source,original);
+            var lighting=ChromaProfile.Load(source);
+            var local=new LocalProfile { Name=lighting.Name, Mode="Imported", ImportedPath=source };
+            MainForm.ValidateStartupProfile(local);
+            Check(local.Name=="Work Night", "Single-line imported profile name");
+            Check(lighting.SourceXml==original && File.ReadAllText(source)==original, "Preserve original lighting XML");
+        }
         foreach (string bad in new[] { xml.Replace("<Version>3","<Version>4"), xml.Replace("<Blue>255","<Blue>256"),
+            xml.Replace("Example","Work"+new string('\t',253)),
             xml.Replace("<Layout>1","<Layout>2"), "<!DOCTYPE LightingEffects>"+xml }) {
             File.WriteAllText(source,bad);
             Reject(delegate { ChromaProfile.Load(source); }, "unsupported XML");
