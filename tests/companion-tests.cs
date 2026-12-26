@@ -109,6 +109,25 @@ class CompanionTests
         catch(InvalidDataException) { count++; }
     }
 
+    static void ProfileReferences()
+    {
+        List<MacroStep> steps=MainForm.ParseSteps(
+            "PROFILE Work Desk\nPROFILE   Work Desk \nPROFILE  \tWork Desk\n"+
+            "PROFILE Work Desk Extra\nPROFILE work desk\nTEXT PROFILE Work Desk\nLIGHTING Work Desk");
+        var owner=new LocalProfile {Name="Shortcut owner"};
+        owner.Macros.Bindings.Add(new MacroBinding {Steps=steps});
+        var profiles=new[] {owner};
+        var references=MainForm.FindProfileReferences(profiles,"Work Desk").ToList();
+        Check(references.SequenceEqual(steps.Take(3)), "Find all exact profile targets with valid argument spacing");
+
+        foreach(MacroStep step in references) step.Text="PROFILE New Desk";
+        Check(!MainForm.FindProfileReferences(profiles,"Work Desk").Any()
+            && MainForm.FindProfileReferences(profiles,"New Desk").SequenceEqual(references),
+            "Rename all matching profile actions without changing similar targets");
+        Check(steps[3].Text=="PROFILE Work Desk Extra" && steps[4].Text=="PROFILE work desk"
+            && steps[5].Text=="PROFILE Work Desk" && steps[6].Text=="LIGHTING Work Desk",
+            "Preserve other profile names, typed text and lighting actions");
+    }
     static void Profiles(string root)
     {
         string path=Path.Combine(root,"example.huntsman.json");
@@ -258,6 +277,7 @@ class CompanionTests
             Layout();
             Assignments();
             StartupProfiles();
+            ProfileReferences();
             Profiles(root);
             Lighting(root);
             Console.WriteLine("PASS: "+count+" assertions covering key geometry, assignments, profiles and synthetic lighting.");

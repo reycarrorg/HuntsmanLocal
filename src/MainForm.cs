@@ -310,16 +310,13 @@ namespace RazerLocal
                 if(name==null) return;
                 if(settings.Profiles.Any(x=>x!=profile && String.Equals(x.Name,name,StringComparison.OrdinalIgnoreCase))) throw new InvalidOperationException("That profile name is already in use.");
                 string before=profile.Name; SaveCurrent(); profile.Name=name;settings.Current=name;
-                foreach(LocalProfile p in settings.Profiles)
-                    foreach(MacroBinding b in p.Macros.Bindings)
-                        foreach(MacroStep step in b.Steps)
-                            if(step.Kind==MacroStepKind.Action && step.Text.Trim()=="PROFILE "+before) step.Text="PROFILE "+name;
+                foreach(MacroStep step in FindProfileReferences(settings.Profiles,before)) step.Text="PROFILE "+name;
                 if(settings.DefaultProfile==before) settings.DefaultProfile=name;
                 LoadProfile(); ConfigureAutomation(); Store.Save(settings); Status("Profile renamed.");
             }));
             tab.Controls.Add(ButtonAt("Delete",185,103,150,delegate {
                 if(settings.Profiles.Count<=1) throw new InvalidOperationException("Keep at least one profile.");
-                if(settings.Profiles.Any(p=>p!=profile && p.Macros.Bindings.Any(b=>b.Steps.Any(step=>step.Kind==MacroStepKind.Action && step.Text.Trim()=="PROFILE "+profile.Name))))
+                if(FindProfileReferences(settings.Profiles.Where(p=>p!=profile),profile.Name).Any())
                     throw new InvalidOperationException("Remove shortcuts to this profile before deleting it.");
                 if(MessageBox.Show(this,"Delete profile '"+profile.Name+"'? Its original lighting file is preserved.","Delete profile",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) return;
                 StopAnimation(); engine.Stop(); LocalProfile removed=profile; settings.Profiles.Remove(removed); profile=settings.Profiles[0];
@@ -380,6 +377,16 @@ namespace RazerLocal
             else if(kind=="LIGHTING") {if(!mode.Items.Contains(value)) throw new ArgumentException("Choose a lighting effect listed in the Lighting tab.");}
             else if(kind=="MIC") {if(Array.IndexOf(new string[] {"TOGGLE","MUTE","UNMUTE","UP","DOWN"},value.ToUpperInvariant())<0) throw new ArgumentException("Microphone action must be TOGGLE, MUTE, UNMUTE, UP or DOWN.");}
             else throw new ArgumentException("Unknown desktop action.");
+        }
+        internal static IEnumerable<MacroStep> FindProfileReferences(IEnumerable<LocalProfile> profiles,string name)
+        {
+            const string prefix="PROFILE ";
+            foreach(LocalProfile profile in profiles)
+                foreach(MacroBinding binding in profile.Macros.Bindings)
+                    foreach(MacroStep step in binding.Steps)
+                        if(step.Kind==MacroStepKind.Action && step.Text!=null && step.Text.StartsWith(prefix,StringComparison.Ordinal)
+                            && String.Equals(step.Text.Substring(prefix.Length).Trim(),name,StringComparison.Ordinal))
+                            yield return step;
         }
         private void DispatchAction(string command)
         {
