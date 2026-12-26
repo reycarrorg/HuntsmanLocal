@@ -6,6 +6,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 
 namespace RazerLocal
@@ -70,6 +71,8 @@ namespace RazerLocal
             ChromaProfile result = new ChromaProfile();
             result.Name = Get(root, "Name", "Imported profile");
             if (result.Name.Length > 256) throw new InvalidDataException("Profile name is too long.");
+            // Local profiles reject control characters on startup. Keep the source XML verbatim.
+            result.Name = Regex.Replace(result.Name, @"\p{Cc}+", " ");
             using (SHA256 hash = SHA256.Create()) result.SourceSha256 = BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
             result.seed = uint.Parse(result.SourceSha256.Substring(0, 8), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
             result.SourceXml = new UTF8Encoding(false, true).GetString(xml);
