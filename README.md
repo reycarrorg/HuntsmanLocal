@@ -4,6 +4,12 @@ A Windows companion for the **Razer Huntsman Tournament Edition** (US ANSI, 87 k
 
 ![Huntsman Local keyboard screen with a full tenkeyless layout and Wave preview](docs/home.png)
 
+## Development and compatibility status
+
+The documented preview targets the US ANSI Razer Huntsman Tournament Edition hardware identified above. Prior physical Wave and Static results do not establish support for other keyboards, per-key painting, or every imported effect. Use only the matching device and documented preview before applying a profile; preserve a recovery route and release held input on exit.
+
+No new physical-device run or release was verified in the December 25, 2026 documentation review. [Issues](https://github.com/reycarrorg/HuntsmanLocal/issues) · [Pull requests](https://github.com/reycarrorg/HuntsmanLocal/pulls)
+
 ## Start on Windows
 
 1. [Download the source](https://github.com/reycarrorg/HuntsmanLocal/archive/refs/heads/main.zip) and extract it to a writable folder.
