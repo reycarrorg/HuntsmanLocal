@@ -78,6 +78,56 @@ class CompanionTests
             Check(dry.Events.SequenceEqual(new int[] {5,-5,6,-6}), "Unclosed side button released");
         }
     }
+    static void StartupProfiles()
+    {
+        var json=new JavaScriptSerializer();
+        var settings=json.Deserialize<AppSettings>(
+            @"{""Profiles"":[{""Macros"":null},{""Macros"":{""Bindings"":null,""Remaps"":null,""LayerRemaps"":null}}]}");
+        foreach(LocalProfile item in settings.Profiles) {
+            MainForm.ValidateStartupProfile(item);
+            Check(item.Macros.Bindings.Count==0 && item.Macros.Remaps.Count==0 &&
+                item.Macros.LayerRemaps.Count==0 && item.Applications.Count==0, "Normalize legacy startup lists");
+            Check(!item.Macros.AllowBareMacroHotkeys, "Empty list does not opt into bare hotkeys");
+        }
+
+        var profile=new LocalProfile { AutomationEnabled=true };
+        var binding=ExampleBinding();
+        profile.Macros.Bindings.Add(binding);
+        MainForm.ValidateStartupProfile(profile);
+        Check(profile.AutomationEnabled && !profile.Macros.AllowBareMacroHotkeys, "Preserve ordinary hotkeys");
+        binding.Modifiers=MacroModifiers.None;
+        MainForm.ValidateStartupProfile(profile);
+        Check(!profile.AutomationEnabled && profile.Macros.AllowBareMacroHotkeys, "Pause legacy bare hotkeys");
+        profile.AutomationEnabled=true;
+        MainForm.ValidateStartupProfile(profile);
+        Check(profile.AutomationEnabled, "Preserve explicit bare-key choice");
+
+        profile.Macros.Bindings.Add(null);
+        try { MainForm.ValidateStartupProfile(profile); throw new Exception("Accepted missing binding"); }
+        catch(InvalidDataException) { count++; }
+        try { MainForm.ValidateStartupProfile(null); throw new Exception("Accepted missing profile"); }
+        catch(InvalidDataException) { count++; }
+    }
+
+    static void ProfileReferences()
+    {
+        List<MacroStep> steps=MainForm.ParseSteps(
+            "PROFILE Work Desk\nPROFILE   Work Desk \nPROFILE  \tWork Desk\n"+
+            "PROFILE Work Desk Extra\nPROFILE work desk\nTEXT PROFILE Work Desk\nLIGHTING Work Desk");
+        var owner=new LocalProfile {Name="Shortcut owner"};
+        owner.Macros.Bindings.Add(new MacroBinding {Steps=steps});
+        var profiles=new[] {owner};
+        var references=MainForm.FindProfileReferences(profiles,"Work Desk").ToList();
+        Check(references.SequenceEqual(steps.Take(3)), "Find all exact profile targets with valid argument spacing");
+
+        foreach(MacroStep step in references) step.Text="PROFILE New Desk";
+        Check(!MainForm.FindProfileReferences(profiles,"Work Desk").Any()
+            && MainForm.FindProfileReferences(profiles,"New Desk").SequenceEqual(references),
+            "Rename all matching profile actions without changing similar targets");
+        Check(steps[3].Text=="PROFILE Work Desk Extra" && steps[4].Text=="PROFILE work desk"
+            && steps[5].Text=="PROFILE Work Desk" && steps[6].Text=="LIGHTING Work Desk",
+            "Preserve other profile names, typed text and lighting actions");
+    }
     static void Profiles(string root)
     {
         string path=Path.Combine(root,"example.huntsman.json");
@@ -195,7 +245,17 @@ class CompanionTests
         Check(File.ReadAllText(imported.ImportedPath)=="changed","Preserve existing lighting");
         File.WriteAllText(bundle,File.ReadAllText(bundle).Replace(profile.SourceSha256,new string('0',64)));
         Reject(delegate { ProfileTransfer.Import(bundle,root); }, "checksum mismatch");
+        foreach (string separator in new[] { "&#10;", "&#13;&#10;&#9;", "&#127;" }) {
+            string original=xml.Replace("Example","Work"+separator+"Night");
+            File.WriteAllText(source,original);
+            var lighting=ChromaProfile.Load(source);
+            var local=new LocalProfile { Name=lighting.Name, Mode="Imported", ImportedPath=source };
+            MainForm.ValidateStartupProfile(local);
+            Check(local.Name=="Work Night", "Single-line imported profile name");
+            Check(lighting.SourceXml==original && File.ReadAllText(source)==original, "Preserve original lighting XML");
+        }
         foreach (string bad in new[] { xml.Replace("<Version>3","<Version>4"), xml.Replace("<Blue>255","<Blue>256"),
+            xml.Replace("Example","Work"+new string('\t',253)),
             xml.Replace("<Layout>1","<Layout>2"), "<!DOCTYPE LightingEffects>"+xml }) {
             File.WriteAllText(source,bad);
             Reject(delegate { ChromaProfile.Load(source); }, "unsupported XML");
@@ -216,6 +276,8 @@ class CompanionTests
         try {
             Layout();
             Assignments();
+            StartupProfiles();
+            ProfileReferences();
             Profiles(root);
             Lighting(root);
             Console.WriteLine("PASS: "+count+" assertions covering key geometry, assignments, profiles and synthetic lighting.");

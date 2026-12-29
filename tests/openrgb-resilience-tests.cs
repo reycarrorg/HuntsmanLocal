@@ -130,7 +130,12 @@ class OpenRgbResilienceTests
                 }
                 else
                 {
-                    if(behavior=="queued change") { Assert(queued.WaitOne(1000),"notification queued"); Thread.Sleep(40); }
+                    if(behavior=="queued change") {
+                        Assert(queued.WaitOne(1000),"notification queued");
+                        // A completed server write does not mean the 16-byte header has arrived.
+                        Assert(SpinWait.SpinUntil(delegate { return tcp.Available>=16; },1500),
+                            "client received complete notification");
+                    }
                     Stopwatch duration=Stopwatch.StartNew();
                     bool failed=false; try { if(behavior=="queued change") lighting.WriteFrame(pixels); else lighting.VerifyConnection(); } catch(IOException) { failed=true; }
                     if(behavior=="trickle timeout") Assert(duration.ElapsedMilliseconds<5200,"total timeout bounds trickle response");

@@ -101,7 +101,7 @@ namespace RazerLocal
         private bool recoveryWanted,lightingWanted,manuallyPaused;
         private DateTime nextRecovery=DateTime.MinValue,nextHeartbeat=DateTime.MinValue;
         private int recoveryAttempt;
-        private bool idleDimmed,displayOff;
+        private bool displayOff;
         private int idleAppliedBrightness=-1;
         private IntPtr displayNotification;
         private CheckBox idleEnabled,displaySleep;
@@ -114,21 +114,30 @@ namespace RazerLocal
         private readonly string importAtLaunch;
         private readonly bool playAtLaunch,trayAtLaunch;
         private readonly bool previewOnly;
+        internal static void ValidateStartupProfile(LocalProfile item)
+        {
+            if(item==null) throw new InvalidDataException("A saved profile is missing. Your profiles file was preserved.");
+            // Older profiles may omit the configuration or store null lists.
+            // Validate normalizes those. Only migrate actual saved bindings here.
+            if(item.Macros!=null && item.Macros.Bindings!=null) {
+                foreach(MacroBinding binding in item.Macros.Bindings) {
+                    if(binding==null) throw new InvalidDataException("A saved macro binding is missing. Your profiles file was preserved.");
+                    if(binding.Modifiers==MacroModifiers.None && !item.Macros.AllowBareMacroHotkeys) {
+                        item.AutomationEnabled=false;
+                        item.Macros.AllowBareMacroHotkeys=true;
+                    }
+                }
+            }
+            ProfileTransfer.Validate(item);
+        }
+
         internal MainForm(string importPath,bool play,bool quiet,bool previewMode=false)
         {
             importAtLaunch=importPath; playAtLaunch=play; trayAtLaunch=quiet; previewOnly=previewMode;
             settings=previewOnly ? new AppSettings() : Store.Load();
-            foreach(LocalProfile item in settings.Profiles) {
-                if(item.Macros==null) item.Macros=new MacroConfiguration();
-                if(!item.Macros.AllowBareMacroHotkeys && item.Macros.Bindings.Any(b=>b.Modifiers==MacroModifiers.None)) {
-                    item.AutomationEnabled=false;
-                    item.Macros.AllowBareMacroHotkeys=true;
-                }
-                ProfileTransfer.Validate(item);
-            }
+            foreach(LocalProfile item in settings.Profiles) ValidateStartupProfile(item);
             if(String.IsNullOrEmpty(settings.DefaultProfile)) settings.DefaultProfile=settings.Current;
             profile=settings.Profiles.FirstOrDefault(x=>x.Name==settings.DefaultProfile) ?? settings.Profiles[0];
-            foreach(LocalProfile item in settings.Profiles) if(item.Applications==null) item.Applications=new List<string>();
             Text="Huntsman Local"; ClientSize=new Size(1010,735); MinimumSize=new Size(840,560); AutoScroll=true; AutoScaleMode=AutoScaleMode.None;
             BackColor=background; ForeColor=foreground; Font=new Font("Segoe UI",10);
             StartPosition=FormStartPosition.CenterScreen; Icon=SystemIcons.Application;
@@ -301,16 +310,13 @@ namespace RazerLocal
                 if(name==null) return;
                 if(settings.Profiles.Any(x=>x!=profile && String.Equals(x.Name,name,StringComparison.OrdinalIgnoreCase))) throw new InvalidOperationException("That profile name is already in use.");
                 string before=profile.Name; SaveCurrent(); profile.Name=name;settings.Current=name;
-                foreach(LocalProfile p in settings.Profiles)
-                    foreach(MacroBinding b in p.Macros.Bindings)
-                        foreach(MacroStep step in b.Steps)
-                            if(step.Kind==MacroStepKind.Action && step.Text.Trim()=="PROFILE "+before) step.Text="PROFILE "+name;
+                foreach(MacroStep step in FindProfileReferences(settings.Profiles,before)) step.Text="PROFILE "+name;
                 if(settings.DefaultProfile==before) settings.DefaultProfile=name;
                 LoadProfile(); ConfigureAutomation(); Store.Save(settings); Status("Profile renamed.");
             }));
             tab.Controls.Add(ButtonAt("Delete",185,103,150,delegate {
                 if(settings.Profiles.Count<=1) throw new InvalidOperationException("Keep at least one profile.");
-                if(settings.Profiles.Any(p=>p!=profile && p.Macros.Bindings.Any(b=>b.Steps.Any(step=>step.Kind==MacroStepKind.Action && step.Text.Trim()=="PROFILE "+profile.Name))))
+                if(FindProfileReferences(settings.Profiles.Where(p=>p!=profile),profile.Name).Any())
                     throw new InvalidOperationException("Remove shortcuts to this profile before deleting it.");
                 if(MessageBox.Show(this,"Delete profile '"+profile.Name+"'? Its original lighting file is preserved.","Delete profile",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) return;
                 StopAnimation(); engine.Stop(); LocalProfile removed=profile; settings.Profiles.Remove(removed); profile=settings.Profiles[0];
@@ -349,7 +355,7 @@ namespace RazerLocal
             LabelAt(tab,"Value",20,213,800);TextBox value=new TextBox {Text="Ctrl+C",Location=new Point(20,248),Width=680};tab.Controls.Add(value);
             tab.Controls.Add(ButtonAt("Choose app",720,245,165,delegate {using(OpenFileDialog dialog=new OpenFileDialog {Filter="Applications|*.exe",CheckFileExists=true}) if(dialog.ShowDialog(this)==DialogResult.OK) {action.Text="Launch application";value.Text=dialog.FileName;}}));
             AttachShortcutRecorder(value,delegate {return action.Text=="Keyboard shortcut";});
-            Label help=LabelAt(tab,"Keyboard shortcut: Ctrl+C. Type text: your message. Mouse click: LEFT / RIGHT / MIDDLE.\nMouse wheel: 120 or -120. Media key: MediaPlayPause / VolumeUp / VolumeMute.\nSwitch profile: exact profile name. Switch lighting: exact effect name.\nMicrophone: TOGGLE / MUTE / UNMUTE / UP / DOWN. Launch uses a selected .exe only.",20,302,880,105);
+            LabelAt(tab,"Keyboard shortcut: Ctrl+C. Type text: your message. Mouse click: LEFT / RIGHT / MIDDLE.\nMouse wheel: 120 or -120. Media key: MediaPlayPause / VolumeUp / VolumeMute.\nSwitch profile: exact profile name. Switch lighting: exact effect name.\nMicrophone: TOGGLE / MUTE / UNMUTE / UP / DOWN. Launch uses a selected .exe only.",20,302,880,105);
             action.SelectedIndexChanged+=delegate {value.Text=action.Text=="Mouse click" ? "LEFT" : action.Text=="Mouse wheel" ? "120" : action.Text=="Media key" ? "MediaPlayPause" : action.Text=="Open website" ? "https://" : action.Text=="Switch profile" ? profile.Name : action.Text=="Switch lighting" ? "Static" : action.Text=="Microphone" ? "TOGGLE" : action.Text=="Keyboard shortcut" ? "Ctrl+C" : "";};
             tab.Controls.Add(ButtonAt("Save assignment",20,429,205,delegate {
                 string prefix=action.Text=="Keyboard shortcut" ? "CHORD" : action.Text=="Type text" ? "TEXT" : action.Text=="Mouse click" ? "CLICK" : action.Text=="Mouse wheel" ? "SCROLL" : action.Text=="Media key" ? "PRESS" : action.Text=="Launch application" ? "LAUNCH" : action.Text=="Open website" ? "OPENURL" : action.Text=="Switch profile" ? "PROFILE" : action.Text=="Switch lighting" ? "LIGHTING" : "MIC";
@@ -371,6 +377,16 @@ namespace RazerLocal
             else if(kind=="LIGHTING") {if(!mode.Items.Contains(value)) throw new ArgumentException("Choose a lighting effect listed in the Lighting tab.");}
             else if(kind=="MIC") {if(Array.IndexOf(new string[] {"TOGGLE","MUTE","UNMUTE","UP","DOWN"},value.ToUpperInvariant())<0) throw new ArgumentException("Microphone action must be TOGGLE, MUTE, UNMUTE, UP or DOWN.");}
             else throw new ArgumentException("Unknown desktop action.");
+        }
+        internal static IEnumerable<MacroStep> FindProfileReferences(IEnumerable<LocalProfile> profiles,string name)
+        {
+            const string prefix="PROFILE ";
+            foreach(LocalProfile profile in profiles)
+                foreach(MacroBinding binding in profile.Macros.Bindings)
+                    foreach(MacroStep step in binding.Steps)
+                        if(step.Kind==MacroStepKind.Action && step.Text!=null && step.Text.StartsWith(prefix,StringComparison.Ordinal)
+                            && String.Equals(step.Text.Substring(prefix.Length).Trim(),name,StringComparison.Ordinal))
+                            yield return step;
         }
         private void DispatchAction(string command)
         {
@@ -456,7 +472,7 @@ namespace RazerLocal
                     bool dim=idle || (settings.TurnOffWithDisplay && displayOff);
                     int level=settings.TurnOffWithDisplay && displayOff ? 0 : dim ? profile.Brightness*Math.Max(0,Math.Min(100,settings.IdleBrightnessPercent))/100 : profile.Brightness;
                     if(level!=idleAppliedBrightness) {
-                        keyboard.SetBrightness(level);idleDimmed=dim;idleAppliedBrightness=level;
+                        keyboard.SetBrightness(level);idleAppliedBrightness=level;
                     }
                 }
                 if(settings.AutoSwitchEnabled && keyboard!=null && !recoveryWanted && !engine.IsRecording && !engine.IsPlaying) {
@@ -538,7 +554,7 @@ namespace RazerLocal
             Hardware(delegate {
                 if(mode.Text=="Imported" && imported==null) throw new InvalidOperationException("Choose an animation file first.");
                 keyboard.StageBrightness(brightness.Value);
-                idleDimmed=false;idleAppliedBrightness=brightness.Value;
+                idleAppliedBrightness=brightness.Value;
                 if(original.GameMode!=gameMode.Checked) {
                     keyboard.SetGameMode(gameMode.Checked);
                     original.GameMode=keyboard.ReadState().GameMode;
