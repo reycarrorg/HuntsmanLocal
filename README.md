@@ -24,7 +24,8 @@ This is an unsigned preview for Windows x64. Review the source before running. I
 | --- | --- |
 | Check what a key does | Select it on **Keyboard**. The arrow keys and Enter also work. |
 | Change lighting | Preview an effect and brightness. **Apply to keyboard** sends it and saves the local profile. |
-| Recover from dark keys | Choose **Restore Wave** for the built-in wave at 71% brightness. |
+| Check the on-screen lighting | Choose **Lighting check** to try Wave or solid magenta. **Return to original** brings back the frame from when you opened the check. |
+| Recover from dark keys | With the keyboard connected, choose **Restore Wave** to apply the built-in wave at 71% brightness and save the setting to the selected profile. |
 | Paint individual keys | **Paint keys**, choose a color, click keys, then apply. **Undo** reverses the last paint or fill. |
 | Use a second layer | In **Remaps**, choose a hold key, select **Edit secondary layer**, then add assignments. |
 | Assign a shortcut | Choose **Actions**, press the trigger, select a function and save. Review and enable it under **Macros**. |
@@ -53,6 +54,13 @@ From the project directory in PowerShell on Windows x64 with .NET Framework 4.8.
 ```
 
 Use `-Offline` after populating the cache. Omit `-WithLighting` for development without the hardware runtime. `-Test` runs synthetic tests without sending input or changing device settings. `-Preview` renders each screen with clean sample settings. Close other running copies before rendering.
+
+Open a standalone lighting check from PowerShell. It uses a sample profile and leaves the device and profile store untouched. Optionally pass a `.ChromaEffects` file to use its first frame.
+
+```powershell
+./build/HuntsmanLocal.exe --lighting-check
+./build/HuntsmanLocal.exe --lighting-check "C:\path\example.ChromaEffects"
+```
 
 To inspect a local animation without opening the keyboard, run this from the project folder.
 

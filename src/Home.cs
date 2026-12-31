@@ -65,7 +65,7 @@ namespace RazerLocal
             preview.Picked+=delegate(Keycap k) {
                 try {
                     if(mode.Text=="Custom") {
-                        EnsurePixels(); PushPaint(); PaintCell(canvas,k,primary.BackColor); preview.Invalidate();
+                        EnsurePixels(); PushPaint(); PreviewFrame.Paint(canvas,k,primary.BackColor); preview.Invalidate();
                     }
                     if(sample!=null) sample.NotifyKey(k.Code);
                     if(mode.Text=="Imported" && imported!=null) imported.NotifyKey(k.Code);
@@ -94,15 +94,20 @@ namespace RazerLocal
             gameMode=new CheckBox {Text="Game mode  ·  Lock Windows key",Location=new Point(416,388),Size=new Size(278,30)};
             gameMode.CheckedChanged+=delegate { if(!loading) {Status("Select Apply to keyboard to update Game mode.");} };
             home.Controls.Add(gameMode);
-            apply=ButtonAt("Apply to keyboard",760,458,173,ApplyLighting);
+            apply=ButtonAt("Apply to keyboard",760,469,173,ApplyLighting);
             apply.BackColor=mint; apply.ForeColor=background;apply.Font=new Font("Segoe UI",10,FontStyle.Bold);
             home.Controls.Add(apply);
             home.Controls.Add(ButtonAt("Restore Wave",813,386,120,delegate {
-                mode.Text="Wave"; brightness.Value=180; reverse.Checked=false;
+                if(keyboard==null) {
+                    Status("Keyboard unavailable. Use Lighting check to preview Wave on screen.");
+                    return;
+                }
+                mode.Text="Wave"; brightness.Value=PreviewFrame.WaveBrightness; reverse.Checked=false;
                 if(manuallyPaused) {lightingWanted=true;ResumeAll();} else ApplyLighting();
             }));
+            home.Controls.Add(ButtonAt("Lighting check",760,427,173,ShowLightingCheck));
             undo=ButtonAt("Undo",416,432,94,delegate { if(undoPaint.Count>0) {canvas=undoPaint.Pop();preview.Pixels=canvas;undo.Enabled=undoPaint.Count>0;preview.Invalidate();} });
-            fill=ButtonAt("Fill all",518,432,94,delegate {EnsurePixels();PushPaint();canvas=Flat(primary.BackColor);preview.Pixels=canvas;preview.Invalidate();});
+            fill=ButtonAt("Fill all",518,432,94,delegate {EnsurePixels();PushPaint();canvas=PreviewFrame.Solid(primary.BackColor);preview.Pixels=canvas;preview.Invalidate();});
             home.Controls.Add(undo);home.Controls.Add(fill);
             importButton=ButtonAt("Import lighting",20,458,148,ChooseImport);home.Controls.Add(importButton);
             tuning=ButtonAt("Tune",177,458,76,TuneImported);home.Controls.Add(tuning);
@@ -120,8 +125,17 @@ namespace RazerLocal
             };
             previewClock.Tick+=delegate {
                 if(Visible && pages.SelectedIndex==0 && !manuallyPaused && !animationActive && mode.Text!="Custom" &&
-                    mode.Text!="Off" && mode.Text!="Static") {seconds+=.125;DrawSample();}
+                    mode.Text!="Off" && mode.Text!="Static" && (mode.Text!="Imported" || imported!=null)) {seconds+=.125;DrawSample();}
             };
+        }
+
+        private void ShowLightingCheck()
+        {
+            string description=mode.Text=="Imported" && imported==null
+                ? ProfileLightingFile.ImportHint(importedIssue)
+                : "Original preview · "+profile.Name+" · "+mode.Text;
+            var session=new LightingCheckSession(preview.Pixels,description);
+            using(var window=new LightingCheckWindow(session)) window.ShowDialog(this);
         }
 
         private void BuildHelp(TabPage help)
@@ -176,7 +190,7 @@ namespace RazerLocal
             pause.Text="Resume";apply.Enabled=false;Status("Software controls paused. Your keyboard keeps its last hardware effect.");
         }
         private void ResumeAll() {
-            manuallyPaused=false;pause.Text="Pause all";apply.Enabled=true;
+            manuallyPaused=false;pause.Text="Pause all";RefreshHome();
             ConfigureAutomation();if(lightingWanted) ApplyLighting();else Status("Controls resumed.");
         }
         private void NewProfile() {
@@ -205,15 +219,7 @@ namespace RazerLocal
         }
         private void PushPaint() {
             if(undoPaint.Count>=512) undoPaint.Clear();
-            undoPaint.Push(ClonePixels(canvas));undo.Enabled=true;
-        }
-        private static byte[][] ClonePixels(byte[][] rows) { return rows==null ? null : rows.Select(x=>(byte[])x.Clone()).ToArray(); }
-        private static void PaintCell(byte[][] rows,Keycap k,Color color) {
-            rows[k.Row][3*k.Col]=color.R;rows[k.Row][3*k.Col+1]=color.G;rows[k.Row][3*k.Col+2]=color.B;
-        }
-        private static byte[][] Flat(Color color) {
-            var pixels=new byte[6][];for(int r=0;r<6;r++) pixels[r]=new byte[54];
-            foreach(Keycap k in Keycap.Keys) PaintCell(pixels,k,color);return pixels;
+            undoPaint.Push(PreviewFrame.Copy(canvas));undo.Enabled=true;
         }
         private void Inspect() {
             Keycap k=preview.Selected;

@@ -20,7 +20,7 @@ namespace RazerLocal
             undo.Visible=fill.Visible=custom;undo.Enabled=undoPaint.Count>0;
             modeHint.Left=tuning.Visible?270:181; modeHint.Width=custom?221:748-modeHint.Left;
             modeHint.Text=custom ? "Experimental per-key color.\nUse Wave if keys go dark." :
-                file ? (imported==null ? "Import a supported .ChromaEffects archive first." : imported.Name+"   /   Experimental playback. Use Restore Wave if dark.") :
+                file ? (imported==null ? ProfileLightingFile.ImportHint(importedIssue) : imported.Name+"   /   Experimental playback. Use Restore Wave if dark.") :
                 host || mode.Text=="Ambient" ? (mode.Text=="Ambient" ? "Apply to sample your primary display locally. No images are saved." :
                     mode.Text=="Audio meter" ? "Demo levels shown. Apply to use your playback volume." :
                     "Preview only until applied. Keep the app open for this effect.") :
@@ -30,6 +30,7 @@ namespace RazerLocal
                 mode.Text=="Off" ? "Apply to turn the lighting off. Restore Wave turns it back on." :
                 "Built-in cycle through the color spectrum.";
             modeHint.TextAlign=ContentAlignment.MiddleLeft;
+            apply.Enabled=!previewOnly && !manuallyPaused && (!file || imported!=null);
             speed.Visible=host;
             if(host) speed.AccessibleDescription="1 is slow, 4 is fast";
             if(file && imported!=null) {
@@ -46,15 +47,6 @@ namespace RazerLocal
             } else sample=null;
             Inspect(); DrawSample();
         }
-        private static Color Hue(double t)
-        {
-            double f=t*Math.PI*2;
-            return Color.FromArgb((int)(151+104*Math.Cos(f)),(int)(151+104*Math.Cos(f-2.094)),(int)(151+104*Math.Cos(f+2.094)));
-        }
-        private static Color Fade(Color a,Color b,double t)
-        {
-            return Color.FromArgb((int)(a.R+(b.R-a.R)*t),(int)(a.G+(b.G-a.G)*t),(int)(a.B+(b.B-a.B)*t));
-        }
         private void DrawSample()
         {
             if(loading || brightness==null) return;
@@ -62,29 +54,22 @@ namespace RazerLocal
             brightnessLabel.ForeColor=muted;
             if(animationActive) return;
             if(mode.Text=="Custom") {EnsurePixels();preview.Invalidate();return;}
+            if(mode.Text=="Imported" && imported==null) {
+                preview.Pixels=null;
+                preview.Invalidate();
+                return;
+            }
             byte[][] pixels;
             if(sample!=null) {
                 sample.AudioLevel=.5+.4*Math.Sin(4*seconds);
                 if((int)(seconds*8)%16==0) sample.NotifyKey(0x41+(int)(seconds/2)%26);
                 pixels=sample.Render(seconds);
-            } else if(mode.Text=="Imported" && imported!=null) {
+            } else if(mode.Text=="Imported") {
                 pixels=imported.Render(seconds);
             } else {
-                pixels=Flat(Color.Black);
-                foreach(Keycap k in Keycap.Keys) {
-                    Color color=Color.Black;
-                    switch(mode.Text) {
-                        case "Wave":color=Hue(.48+k.X/23+seconds*(reverse.Checked?.15:-.15));break;
-                        case "Spectrum":color=Hue(seconds*.12);break;
-                        case "Static":color=primary.BackColor;break;
-                        case "Breathing":color=Fade(primary.BackColor,secondary.BackColor,(1+Math.Sin(seconds*1.7))*.5);break;
-                        case "Ambient":color=Fade(Color.SlateBlue,Color.Turquoise,k.X/19);break;
-                    }
-                    PaintCell(pixels,k,color);
-                }
+                pixels=PreviewFrame.BuiltIn(mode.Text,primary.BackColor,secondary.BackColor,reverse.Checked,seconds);
             }
-            foreach(byte[] row in pixels) for(int i=0;i<row.Length;i++) row[i]=(byte)(row[i]*Math.Sqrt(brightness.Value/255.0));
-            preview.Pixels=pixels;preview.Invalidate();
+            preview.Pixels=PreviewFrame.Scale(pixels,brightness.Value);preview.Invalidate();
         }
     }
 }
