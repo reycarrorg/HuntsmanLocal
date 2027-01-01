@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
+using System.Windows.Forms;
 using RazerLocal;
 
 // No hardware, foreground-window lookup, hooks, screen capture, or personal profiles.
@@ -225,6 +226,8 @@ class CompanionTests
         Check(profile.SourceLayerCount==4 && profile.KeyboardRegionCount==4 && profile.SourceXml==xml,"Synthetic layers");
         byte[][] frame=profile.Render(0);
         RecoveryPreview(root,source,frame);
+        LightingSourceSwitch(root,source,frame);
+        StandaloneFileLabel(root,xml);
         for (int row=0;row<6;row++) for (int col=0;col<18;col++) {
             int blue=frame[row][col*3+2];
             Check(blue==(String.IsNullOrEmpty(ChromaProfile.GetKeyName(row,col)) ? 0 : 255), "Mapped cell or gap");
@@ -340,6 +343,70 @@ class CompanionTests
             "The standalone check supplies a sample without opening a profile");
     }
 
+    static void LightingSourceSwitch(string root,string source,byte[][] expected)
+    {
+        var session=LightingCheckSession.FromFile(null);
+        byte[][] sample=session.Render(0);
+        Check(!session.CanReload, "The synthetic default has no file to reload");
+        session.Select(LightingSample.Wave);
+        byte[][] wave=session.Render(.625);
+        Check(!session.ChooseOriginal(null) && session.Selected==LightingSample.Wave &&
+            SameFrame(wave,session.Render(.625)), "Canceling file choice preserves a running test");
+        session.Select(LightingSample.Original);
+        Check(SameFrame(sample,session.Render(0)), "Canceling preserves the previously selected starting frame");
+
+        string path=Path.Combine(root,"switching-source.ChromaEffects");
+        byte[] bytes=File.ReadAllBytes(source);
+        File.WriteAllBytes(path,bytes);
+        Check(session.ChooseOriginal(path) && session.CanReload && session.Selected==LightingSample.Original &&
+            SameFrame(expected,session.Render(0)), "Choosing a valid file replaces the starting frame");
+        session.Select(LightingSample.Magenta);
+        Check(!session.ChooseOriginal(null) && session.Selected==LightingSample.Magenta && session.CanReload,
+            "Canceling while comparing magenta keeps the chosen source");
+
+        session.Select(LightingSample.Wave);
+        File.Delete(path);
+        session.Select(LightingSample.Original);
+        Check(SameFrame(expected,session.Render(0)), "A file disappearing leaves the captured frame intact until reload");
+        session.Select(LightingSample.Wave);
+        session.ReloadOriginal();
+        Check(session.OriginalDescription==ProfileLightingFile.Missing && session.Selected==LightingSample.Wave &&
+            SameFrame(wave,session.Render(.625)), "Reloading a missing file keeps the active color test");
+        session.Select(LightingSample.Magenta);
+        session.Select(LightingSample.Original);
+        Check(session.Render(0)==null, "Returning after a missing-file reload shows unavailable");
+
+        File.WriteAllBytes(path,bytes);
+        session.Select(LightingSample.Wave);
+        session.ReloadOriginal();
+        Check(session.OriginalDescription=="Example" && session.Selected==LightingSample.Wave &&
+            SameFrame(wave,session.Render(.625)), "Reloading a recovered file keeps the active color test");
+        for(int i=0;i<3;i++) {
+            session.Select(LightingSample.Magenta);
+            Check(session.Render(0)[0][3]==255, "Repeated magenta preview remains available");
+            session.Select(LightingSample.Original);
+            Check(SameFrame(expected,session.Render(i)), "Every return restores the user-chosen starting frame");
+            session.Select(LightingSample.Wave);
+            Check(SameFrame(wave,session.Render(.625)), "Repeated Wave tests are deterministic at the same time");
+        }
+        Check(File.ReadAllBytes(path).SequenceEqual(bytes), "Reloading and testing do not edit the source file");
+    }
+
+    static void StandaloneFileLabel(string root,string xml)
+    {
+        const string title="R&D &Wave";
+        string path=Path.Combine(root,"literal-title.ChromaEffects");
+        File.WriteAllText(path,xml.Replace("<Name>Example</Name>","<Name>R&amp;D &amp;Wave</Name>"));
+        var session=LightingCheckSession.FromFile(path);
+        using(var window=new LightingCheckWindow(session,true)) {
+            Label chosen=window.Controls.OfType<Label>().Single(label=>label.Text==title);
+            Check(!chosen.UseMnemonic,"Standalone file label displays literal ampersands");
+            Check(!window.Visible && !window.IsHandleCreated && window.Controls.Cast<Control>().All(control=>!control.IsHandleCreated),
+                "Standalone label can be checked without a visible or native window");
+        }
+    }
+
+    [STAThread]
     static void Main()
     {
         string root=Path.Combine(Path.GetTempPath(),"huntsman-offline-"+Guid.NewGuid().ToString("N"));

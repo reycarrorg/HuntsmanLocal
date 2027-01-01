@@ -55,12 +55,14 @@ From the project directory in PowerShell on Windows x64 with .NET Framework 4.8.
 
 Use `-Offline` after populating the cache. Omit `-WithLighting` for development without the hardware runtime. `-Test` runs synthetic tests without sending input or changing device settings. `-Preview` renders each screen with clean sample settings. Close other running copies before rendering.
 
-Open a standalone lighting check from PowerShell. It uses a sample profile and leaves the device and profile store untouched. Optionally pass a `.ChromaEffects` file to use its first frame.
+Open a standalone lighting check from PowerShell. It opens with a sample profile by default and leaves the device and profile store untouched. Pass a `.ChromaEffects` file or select **Open lighting file** to capture its first frame. **Reload starting frame** refreshes the chosen file while a color test continues.
 
 ```powershell
 ./build/HuntsmanLocal.exe --lighting-check
 ./build/HuntsmanLocal.exe --lighting-check "C:\path\example.ChromaEffects"
 ```
+
+To generate an offline browser replay and a synthetic example file from this repository, run `./Build.ps1 -LightingReplay`. Open `build/lighting-check.html`, or pass `build/lighting-check-example.ChromaEffects` to the standalone check.
 
 To inspect a local animation without opening the keyboard, run this from the project folder.
 

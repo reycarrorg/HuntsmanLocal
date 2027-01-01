@@ -115,25 +115,47 @@ namespace RazerLocal
     // editor cannot affect it. The session has no reference to the editor, store, or device.
     internal sealed class LightingCheckSession
     {
-        private readonly byte[][] original;
-        private readonly string originalDescription;
+        private byte[][] original;
+        private string sourcePath;
         internal LightingSample Selected { get; private set; }
+        internal string OriginalDescription { get; private set; }
+        internal bool CanReload { get { return sourcePath != null; } }
 
         internal LightingCheckSession(byte[][] originalFrame, string description)
         {
             original = PreviewFrame.Copy(originalFrame);
-            originalDescription = description;
+            OriginalDescription = description;
         }
 
         internal static LightingCheckSession FromFile(string path)
         {
             if (path == null)
                 return new LightingCheckSession(PreviewFrame.Solid(Color.DeepSkyBlue), "Sample profile · Solid blue");
+            var session = new LightingCheckSession(null, null);
+            session.ChooseOriginal(path);
+            return session;
+        }
+
+        internal bool ChooseOriginal(string path)
+        {
+            if (path == null) return false;
+            LoadOriginal(path);
+            sourcePath = path;
+            Select(LightingSample.Original);
+            return true;
+        }
+
+        internal void ReloadOriginal()
+        {
+            if (CanReload) LoadOriginal(sourcePath);
+        }
+
+        private void LoadOriginal(string path)
+        {
             string problem;
             ChromaProfile lighting = ProfileLightingFile.Load(path, out problem);
-            return lighting == null
-                ? new LightingCheckSession(null, problem)
-                : new LightingCheckSession(lighting.Render(0), lighting.Name);
+            original = lighting == null ? null : lighting.Render(0);
+            OriginalDescription = lighting == null ? problem : lighting.Name;
         }
 
         internal void Select(LightingSample value) { Selected = value; }
@@ -144,7 +166,7 @@ namespace RazerLocal
                 switch (Selected) {
                     case LightingSample.Wave: return "Wave at 71% brightness";
                     case LightingSample.Magenta: return "Solid magenta at full brightness";
-                    default: return originalDescription;
+                    default: return OriginalDescription;
                 }
             }
         }
@@ -168,16 +190,19 @@ namespace RazerLocal
         private readonly LightingCheckSession session;
         private readonly KeyboardPreview keyboardPreview;
         private readonly Label caption;
+        private readonly Label sourceLabel;
+        private readonly Button reload;
         private readonly Timer animation = new Timer { Interval = 125 };
         private readonly Stopwatch elapsed = new Stopwatch();
 
-        internal LightingCheckWindow(LightingCheckSession session)
+        internal LightingCheckWindow(LightingCheckSession session, bool standalone = false)
         {
             this.session = session;
+            int sourceHeight = standalone ? 45 : 0;
             Text = "Lighting check";
-            ClientSize = new Size(810, 360);
-            MinimumSize = new Size(690, 390);
-            StartPosition = FormStartPosition.CenterParent;
+            ClientSize = new Size(810, 360 + sourceHeight);
+            MinimumSize = new Size(690, 390 + sourceHeight);
+            StartPosition = standalone ? FormStartPosition.CenterScreen : FormStartPosition.CenterParent;
             MaximizeBox = false;
             MinimizeBox = false;
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -189,32 +214,59 @@ namespace RazerLocal
                 Text = "On-screen simulation. The keyboard and saved profiles are unaffected.",
                 Bounds = new Rectangle(16, 12, 778, 28), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             });
+            if (standalone) {
+                AddButton("Open &lighting file…", 16, 146, 43, ChooseFile).Anchor = AnchorStyles.Top | AnchorStyles.Left;
+                reload = AddButton("&Reload starting frame", 172, 160, 43, delegate {
+                    session.ReloadOriginal();
+                    UpdateDisplay();
+                });
+                reload.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+                sourceLabel = new Label {
+                    Bounds = new Rectangle(344, 43, 450, 34), AutoEllipsis = true, UseMnemonic = false,
+                    Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                    TextAlign = ContentAlignment.MiddleLeft
+                };
+                Controls.Add(sourceLabel);
+            }
             keyboardPreview = new KeyboardPreview(false) {
-                Bounds = new Rectangle(16, 42, 778, 228),
+                Bounds = new Rectangle(16, 42 + sourceHeight, 778, 228),
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
             };
             Controls.Add(keyboardPreview);
             caption = new Label {
-                Bounds = new Rectangle(16, 275, 778, 33), AutoEllipsis = true,
+                Bounds = new Rectangle(16, 275 + sourceHeight, 778, 33), AutoEllipsis = true,
                 Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
             };
             Controls.Add(caption);
 
-            AddButton("Preview &Wave", 16, 134, delegate { ShowSample(LightingSample.Wave); });
-            AddButton("Solid &magenta", 160, 138, delegate { ShowSample(LightingSample.Magenta); });
-            Button original = AddButton("Return to &original", 308, 157, delegate { ShowSample(LightingSample.Original); });
-            original.AccessibleDescription = "Shows the on-screen frame from when this lighting check opened.";
-            Button close = AddButton("Close", 690, 104, Close);
+            int actionsTop = 312 + sourceHeight;
+            AddButton("Preview &Wave", 16, 134, actionsTop, delegate { ShowSample(LightingSample.Wave); });
+            AddButton("Solid &magenta", 160, 138, actionsTop, delegate { ShowSample(LightingSample.Magenta); });
+            Button original = AddButton("Return to &original", 308, 157, actionsTop, delegate { ShowSample(LightingSample.Original); });
+            original.AccessibleDescription = "Shows the current starting frame.";
+            Button close = AddButton("Close", 690, 104, actionsTop, Close);
             close.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
             CancelButton = close;
             animation.Tick += delegate { DrawFrame(); };
             ShowSample(LightingSample.Original);
         }
 
-        private Button AddButton(string label, int x, int width, Action action)
+        private void ChooseFile()
+        {
+            using (var picker = new OpenFileDialog {
+                Title = "Choose a starting frame",
+                Filter = "Chroma lighting (*.ChromaEffects, *.xml)|*.ChromaEffects;*.xml",
+                CheckFileExists = true, RestoreDirectory = true
+            }) {
+                string path = picker.ShowDialog(this) == DialogResult.OK ? picker.FileName : null;
+                if (session.ChooseOriginal(path)) ShowSample(LightingSample.Original);
+            }
+        }
+
+        private Button AddButton(string label, int x, int width, int y, Action action)
         {
             var button = new Button {
-                Text = label, Bounds = new Rectangle(x, 312, width, 34),
+                Text = label, Bounds = new Rectangle(x, y, width, 34),
                 Anchor = AnchorStyles.Bottom | AnchorStyles.Left, FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(44, 55, 71), ForeColor = ForeColor, UseVisualStyleBackColor = false
             };
@@ -228,15 +280,32 @@ namespace RazerLocal
             session.Select(value);
             animation.Stop();
             elapsed.Restart();
-            caption.Text = session.Description;
-            DrawFrame();
+            UpdateDisplay();
             if (value == LightingSample.Wave) animation.Start();
+        }
+
+        private void UpdateDisplay()
+        {
+            caption.Text = session.Description;
+            if (sourceLabel != null) {
+                sourceLabel.Text = session.OriginalDescription;
+                reload.Enabled = session.CanReload;
+                if (session.Selected == LightingSample.Original) caption.Text = "Original preview";
+            }
+            DrawFrame();
         }
 
         private void DrawFrame()
         {
             keyboardPreview.Pixels = session.Render(elapsed.Elapsed.TotalSeconds);
             keyboardPreview.Invalidate();
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            animation.Stop();
+            elapsed.Stop();
+            base.OnFormClosed(e);
         }
 
         protected override void Dispose(bool disposing)
@@ -254,7 +323,7 @@ namespace RazerLocal
             LightingCheckSession session = LightingCheckSession.FromFile(args.Length == 2 ? args[1] : null);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            using (var window = new LightingCheckWindow(session)) Application.Run(window);
+            using (var window = new LightingCheckWindow(session, true)) Application.Run(window);
             return 0;
         }
     }

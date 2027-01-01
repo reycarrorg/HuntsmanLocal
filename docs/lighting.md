@@ -10,6 +10,8 @@ In **Keyboard**, select **Lighting check**. Try **Preview Wave** or **Solid mage
 
 If a saved import is missing, the editor shows a neutral keyboard with a message and disables **Apply to keyboard** for that effect. Restore the lighting file or select **Import lighting** and choose the original archive. The on-screen check can still show Wave and magenta. Returning to the original view shows the file's unavailable state.
 
+In the standalone check, **Open lighting file** sets a new starting frame. Canceling keeps the current source and color test. If the file changes or returns while you are testing, select **Reload starting frame**. The current color test continues, and **Return to original** shows the updated frame or the unavailable state.
+
 ## How a frame reaches the keyboard
 
 The app uses the [OpenRGB SDK](https://openrgb.org/sdk.html) on local port 6743. It requests protocol 3, checks the controller name and USB product identity, and reads the LED map. Only one matching keyboard is allowed. The US ANSI map has 87 physical keys in a 6 × 18 matrix. The pinned runtime exposes 108 slots. Empty cells stay black.

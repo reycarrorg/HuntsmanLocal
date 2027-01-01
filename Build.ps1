@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 [CmdletBinding()]
-param([switch]$Test, [switch]$WithLighting, [switch]$Offline, [switch]$Preview)
+param([switch]$Test, [switch]$WithLighting, [switch]$Offline, [switch]$Preview, [switch]$LightingReplay)
 $ErrorActionPreference = 'Stop'
 $cache = Join-Path $PSScriptRoot 'cache'
 $out = Join-Path $PSScriptRoot 'build'
@@ -67,6 +67,20 @@ if ($Test) {
         & $exe
         if ($LASTEXITCODE -ne 0) { throw "$class failed." }
     }
+}
+if ($LightingReplay) {
+    $example = Join-Path $PSScriptRoot 'examples\lighting-check'
+    $export = Join-Path $example 'ExportLightingReplay.cs'
+    $template = Join-Path $example 'replay-template.html'
+    $replay = Join-Path $out 'lighting-check.html'
+    $fixture = Join-Path $out 'lighting-check-example.ChromaEffects'
+    $exe = Join-Path $out 'ExportLightingReplay.exe'
+    & $compiler @arguments /target:exe /main:ExportLightingReplay "/out:$exe" @sources $export
+    if ($LASTEXITCODE -ne 0) { throw 'Lighting replay compilation failed.' }
+    Copy-Item "$out\HuntsmanLocal.exe.config" "$exe.config" -Force
+    & $exe $template $replay $fixture
+    if ($LASTEXITCODE -ne 0) { throw 'Lighting replay generation failed.' }
+    Write-Host "Lighting replay: $replay"
 }
 if ($Preview) {
     $process = Start-Process -FilePath "$out\HuntsmanLocal.exe" -ArgumentList '--ui-preview' -WindowStyle Hidden -Wait -PassThru
