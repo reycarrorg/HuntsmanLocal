@@ -1,4 +1,5 @@
 <div align="center">
+  <img src="docs/branding/concepts/a.png" width="112" height="112" alt="Huntsman Local · Light well">
   <h1>Huntsman Local</h1>
   <p><strong>Explore a shortcut, remap a key or preview a lighting effect on your keyboard.</strong></p>
   <p>Windows x64 · Huntsman Tournament Edition · US ANSI</p>
