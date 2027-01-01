@@ -1,4 +1,21 @@
-# Huntsman Local
+<div align="center">
+  <h1>Huntsman Local</h1>
+  <p><strong>Explore a shortcut, remap a key or preview a lighting effect on your keyboard.</strong></p>
+  <p>Windows x64 · Huntsman Tournament Edition · US ANSI</p>
+  <p><a href="#choose-a-starting-point">Choose a starting point</a> · <a href="#start-on-windows">Start on Windows</a> · <a href="#everyday-controls">Everyday controls</a> · <a href="#privacy-and-input">Privacy and input</a> · <a href="#build-and-test">Build and test</a> · <a href="#project">Project</a></p>
+</div>
+
+## Choose a starting point
+
+| Goal | First step | When you are done |
+| --- | --- | --- |
+| Inspect a shortcut | Select a key on the **Keyboard** screen. | Leave the assignment untouched or choose **Default** to undo a remap. |
+| Try a lighting design | Preview the effect and adjust brightness. | **Apply to keyboard** writes the choice to the device and saves the local profile. |
+| Review the code without hardware | Use the synthetic tests in [Build and test](#build-and-test) without `-WithLighting`. | Check the rendered previews separately from any physical lighting result. |
+
+Before applying a profile, confirm the model and USB ID below. Keep **Restore Wave** accessible. Minimizing leaves profiles active, while quitting from the tray releases held inputs.
+
+### Compatibility
 
 A Windows companion for the **Razer Huntsman Tournament Edition** (US ANSI, 87 keys, USB `1532:0243`). Click a key to discover a shortcut, change its assignment, or paint it. Profiles live on your PC. No Synapse account, background service at startup, or replacement driver is required.
 
