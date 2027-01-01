@@ -80,6 +80,7 @@ namespace RazerLocal
         private KeyboardState original;
         private readonly MacroEngine engine=new MacroEngine();
         private ChromaProfile imported;
+        private string importedIssue;
         private LightingEffects effectRenderer;
         private SystemAudioMeter audioMeter;
         private AmbientLighting ambientRenderer;
@@ -429,7 +430,11 @@ namespace RazerLocal
             if(!automatic) settings.DefaultProfile=profile.Name;
             imported=null; LoadProfile(); ConfigureAutomation(); Store.Save(settings);
             if(apply && keyboard!=null && !manuallyPaused) ApplyLighting();
-            else { lightingWanted=false;recoveryWanted=false; }
+            else {
+                lightingWanted=false;recoveryWanted=false;
+                if(apply && keyboard==null)
+                    Status("Profile selected for preview. Connect your keyboard before applying it.");
+            }
         }
         private static string NormalizeProcessName(string value)
         {
@@ -509,10 +514,9 @@ namespace RazerLocal
             gameMode.Checked=profile.GameModeEnabled;
             applicationNames.Text=String.Join(", ",profile.Applications ?? new List<string>());
             RefreshMacros(); RefreshRemaps(); loading=false;
-            canvas=ClonePixels(profile.CustomRows); undoPaint.Clear(); preview.Selected=null; preview.Pixels=canvas;
+            canvas=PreviewFrame.Copy(profile.CustomRows); undoPaint.Clear(); preview.Selected=null; preview.Pixels=canvas;
             preview.Invalidate();
-            imported=null;
-            if(!String.IsNullOrEmpty(profile.ImportedPath)) { try { imported=ChromaProfile.Load(profile.ImportedPath); } catch(Exception ex) { Status(ex.Message); } }
+            imported=ProfileLightingFile.Load(profile.ImportedPath,out importedIssue);
             UpdateEffectControls(); RefreshHome();
         }
         private void SaveCurrent()
@@ -522,7 +526,7 @@ namespace RazerLocal
             profile.ApplyAtLaunch=autoplay.Checked;
             profile.GameModeEnabled=gameMode.Checked;
             profile.Applications=applicationNames.Text.Split(new char[] {',',';'},StringSplitOptions.RemoveEmptyEntries).Select(x=>NormalizeProcessName(x)).Where(x=>x.Length>0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if(canvas!=null) profile.CustomRows=ClonePixels(canvas);
+            if(canvas!=null) profile.CustomRows=PreviewFrame.Copy(canvas);
             Store.Save(settings); Status("Local profile saved: "+profile.Name);
         }
         private void Connect()
@@ -536,7 +540,12 @@ namespace RazerLocal
                 deviceLabel.ForeColor=mint; reconnect.Text="Reconnect";
                 Status("Connected. Preview your changes here, then select Apply to keyboard.");
             }
-            catch(Exception ex) { if(keyboard!=null) {try {keyboard.Dispose();} catch { }} keyboard=null; deviceLabel.Text="Huntsman Tournament Edition   /   Offline preview"; deviceLabel.ForeColor=muted; reconnect.Text="Connect"; Status(ex.Message); }
+            catch(Exception ex) {
+                if(keyboard!=null) {try {keyboard.Dispose();} catch { }}
+                keyboard=null; deviceLabel.Text="Keyboard unavailable   /   On-screen preview";
+                deviceLabel.ForeColor=muted; reconnect.Text="Connect";
+                Status(ex.Message+" Use Lighting check to preview on screen.");
+            }
         }
         private void Hardware(Action action) {
             for(int i=0;i<100 && Volatile.Read(ref frameBusy)!=0;i++) Thread.Sleep(10);
@@ -545,12 +554,20 @@ namespace RazerLocal
         }
         private void ApplyLighting()
         {
+            if(previewOnly) return;
             if(manuallyPaused) { Status("Resume controls first.");return; }
-            if(mode.Text=="Imported" && imported==null) { Status("Choose Import lighting first."); return; }
+            if(mode.Text=="Imported" && imported==null) { Status(ProfileLightingFile.ImportHint(importedIssue)); return; }
             lightingWanted=true; recoveryWanted=false;
             StopAnimation();
             ConfigureAutomation();
-            if(keyboard==null) {recoveryWanted=settings.RecoveryEnabled; nextRecovery=DateTime.UtcNow.AddSeconds(5); Status("Keyboard unavailable. Waiting for connection."); return;}
+            if(keyboard==null) {
+                recoveryWanted=settings.RecoveryEnabled;
+                if(recoveryWanted) nextRecovery=DateTime.UtcNow.AddSeconds(5);
+                Status(recoveryWanted
+                    ? "Keyboard unavailable. The app will retry. Use Connect to try now or Lighting check to preview."
+                    : "Keyboard unavailable. Choose Connect when it is ready, or use Lighting check to preview.");
+                return;
+            }
             Hardware(delegate {
                 if(mode.Text=="Imported" && imported==null) throw new InvalidOperationException("Choose an animation file first.");
                 keyboard.StageBrightness(brightness.Value);
@@ -591,7 +608,7 @@ namespace RazerLocal
         }
         private void EnsurePixels()
         {
-            if(canvas==null) canvas=Flat(primary.BackColor);
+            if(canvas==null) canvas=PreviewFrame.Solid(primary.BackColor);
             preview.Pixels=canvas;
         }
         private void SendFrame(byte[][] pixels)
@@ -813,7 +830,15 @@ namespace RazerLocal
     {
         [STAThread] private static int Main(string[] args)
         {
-            if(args.Length==2 && args[0]=="--check-profile") {
+            if(args.Contains("--lighting-check")) {
+                try { return LightingCheckWindow.OpenStandalone(args); }
+                catch(Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
+            }
+            if(args.Contains("--check-profile")) {
+                if(args.Length!=2 || args[0]!="--check-profile" || args[1].StartsWith("--",StringComparison.Ordinal)) {
+                    Console.Error.WriteLine("Usage: HuntsmanLocal.exe --check-profile example.ChromaEffects");
+                    return 2;
+                }
                 try { return Compatibility.Check(args[1]); }
                 catch(Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
             }

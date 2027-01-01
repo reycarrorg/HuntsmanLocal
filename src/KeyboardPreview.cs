@@ -87,11 +87,14 @@ namespace RazerLocal
         internal event Action<Keycap> Picked;
         internal readonly HashSet<int> Mapped=new HashSet<int>();
         private Keycap hover;
+        private readonly bool interactive;
         private readonly ToolTip tip=new ToolTip {InitialDelay=450,ReshowDelay=200};
-        internal KeyboardPreview() {
+        internal KeyboardPreview(bool interactive=true) {
+            this.interactive=interactive;
             DoubleBuffered=true; BackColor=Color.FromArgb(11,14,20);
-            AccessibleName="Huntsman keyboard. Use arrow keys to move, Enter to select.";
-            TabStop=true; Cursor=Cursors.Hand;
+            AccessibleName=interactive ? "Huntsman keyboard. Use arrow keys to move, Enter to select." : "Simulated Huntsman lighting";
+            SetStyle(ControlStyles.Selectable,interactive);
+            TabStop=interactive; Cursor=interactive ? Cursors.Hand : Cursors.Default;
         }
         protected override void Dispose(bool disposing) { if(disposing) tip.Dispose(); base.Dispose(disposing); }
         internal static GraphicsPath Round(RectangleF r,float radius) {
@@ -128,11 +131,13 @@ namespace RazerLocal
         }
         private Keycap Hit(Point p) { return Keycap.Keys.Find(k=>k.Bounds(Width,Height).Contains(p)); }
         protected override void OnMouseMove(MouseEventArgs e) {
-            base.OnMouseMove(e); Keycap next=Hit(e.Location);
+            base.OnMouseMove(e);
+            if(!interactive) return;
+            Keycap next=Hit(e.Location);
             if(next!=hover) {hover=next;tip.SetToolTip(this,hover==null ? "" : hover.Name+"   "+hover.Hint());Invalidate();}
         }
         protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover=null;Invalidate();}
-        protected override void OnMouseClick(MouseEventArgs e){base.OnMouseClick(e);if(e.Button==MouseButtons.Left) Pick(Hit(e.Location));}
+        protected override void OnMouseClick(MouseEventArgs e){base.OnMouseClick(e);if(interactive && e.Button==MouseButtons.Left) Pick(Hit(e.Location));}
         private void Pick(Keycap k) { if(k==null) return; Selected=k; Invalidate(); if(Picked!=null) Picked(k); }
         protected override bool IsInputKey(Keys key) {return (key>=Keys.Left && key<=Keys.Down) || key==Keys.Enter || base.IsInputKey(key);}
         protected override void OnKeyDown(KeyEventArgs e) {
